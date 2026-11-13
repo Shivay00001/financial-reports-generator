@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Financial Reports Generator — VisionQuantech</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px 16px;color:#111;line-height:1.5}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin-top:28px}
+p.sub{color:#555;margin:0 0 20px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=text],input[type=number],input[type=date],textarea,select{width:100%;padding:9px 10px;border:1px solid #bbb;border-radius:6px;font:inherit;box-sizing:border-box}
+textarea{min-height:110px;font-family:ui-monospace,Menlo,monospace;font-size:13px}small{color:#666;font-weight:400}
+button{padding:10px 18px;border:0;border-radius:6px;background:#111;color:#fff;font:inherit;cursor:pointer;margin:12px 8px 0 0}
+button.secondary{background:#eee;color:#111}
+#status{color:#555;margin-top:10px}
+.card{border:1px solid #ddd;border-radius:8px;padding:14px 16px;margin:14px 0}
+.err{color:#b00020;white-space:pre-wrap}.note{color:#555;font-size:14px}
+.flag{color:#b00020;font-weight:700}.ok{color:#2e7d32;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}
+th,td{border:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}
+th{background:#f5f5f5}
+tr.total td{font-weight:700;background:#f5f5f5}
+@media print{form,#status,.noprint{display:none}body{max-width:100%}.card{border:0}}
+</style>
+</head>
+<body>
+<h1>Financial Reports Generator</h1>
+<p class="sub">Trial-balance / P&amp;L inputs in — a printable report pack out: profit &amp; loss, balance sheet (with the assets = liabilities + equity check), cash-flow summary and key ratios. Every figure comes only from what you enter.</p>
+<form id="f" onsubmit="calc();return false;">
+<div class="grid">
+<div><label>Business name<input type="text" id="business_name" value="Test Traders"></label></div>
+<div><label>Period (e.g. Apr 2026)<input type="text" id="period" value="Apr 2026"></label></div>
+</div>
+<h2>Profit &amp; loss (Rs.)</h2>
+<div class="grid">
+<div><label>Revenue *<input type="number" id="pnl_revenue" value="1000000" min="0" step="1"></label></div>
+<div><label>Other income *<input type="number" id="pnl_other_income" value="20000" min="0" step="1"></label></div>
+<div><label>Cost of goods sold (COGS) *<input type="number" id="pnl_cogs" value="600000" min="0" step="1"></label></div>
+<div><label>Operating expenses *<input type="number" id="pnl_operating_expenses" value="250000" min="0" step="1"></label></div>
+<div><label>Interest *<input type="number" id="pnl_interest" value="30000" min="0" step="1"></label></div>
+<div><label>Tax *<input type="number" id="pnl_tax" value="28000" min="0" step="1"></label></div>
+</div>
+<h2>Balance sheet (Rs.)</h2>
+<div class="grid">
+<div><label>Cash *<input type="number" id="bs_cash" value="200000" min="0" step="1"></label></div>
+<div><label>Receivables *<input type="number" id="bs_receivables" value="150000" min="0" step="1"></label></div>
+<div><label>Inventory *<input type="number" id="bs_inventory" value="100000" min="0" step="1"></label></div>
+<div><label>Other current assets *<input type="number" id="bs_other_current_assets" value="50000" min="0" step="1"></label></div>
+<div><label>Fixed assets *<input type="number" id="bs_fixed_assets" value="500000" min="0" step="1"></label></div>
+<div><label>Payables *<input type="number" id="bs_payables" value="120000" min="0" step="1"></label></div>
+<div><label>Short-term loans *<input type="number" id="bs_short_term_loans" value="80000" min="0" step="1"></label></div>
+<div><label>Long-term loans *<input type="number" id="bs_long_term_loans" value="300000" min="0" step="1"></label></div>
+<div><label>Capital *<input type="number" id="bs_capital" value="400000" min="0" step="1"></label></div>
+<div><label>Retained earnings *<input type="number" id="bs_retained_earnings" value="100000" min="0" step="1"></label></div>
+</div>
+<h2>Cash flow (Rs., net flows)</h2>
+<div class="grid">
+<div><label>Operating *<input type="number" id="cf_operating" value="120000" step="1"></label></div>
+<div><label>Investing *<input type="number" id="cf_investing" value="-50000" step="1"></label></div>
+<div><label>Financing *<input type="number" id="cf_financing" value="-20000" step="1"></label></div>
+<div><label>Opening cash *<input type="number" id="cf_opening_cash" value="150000" min="0" step="1"></label></div>
+</div>
+<button type="submit">Generate report</button>
+<button type="button" class="secondary" onclick="saveInputs()">Save inputs in browser</button>
+<button type="button" class="secondary" onclick="exportJSON()">Export JSON</button>
+<button type="button" class="secondary noprint" onclick="window.print()">Print report</button>
+</form>
+<p id="status"></p>
+<div id="out"></div>
+<script>
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function inr(v){return 'Rs.'+Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function pct(v){return v===null||v===undefined?'n/a':(Math.round(v*100)/100)+'%';}
+function num(id,label){
+  var v=Number(document.getElementById(id).value);
+  if(isNaN(v)) throw new Error(label+' must be a number');
+  return v;
+}
+function analyze(){
+  var p={revenue:num('pnl_revenue','Revenue'),other_income:num('pnl_other_income','Other income'),cogs:num('pnl_cogs','COGS'),operating_expenses:num('pnl_operating_expenses','Operating expenses'),interest:num('pnl_interest','Interest'),tax:num('pnl_tax','Tax')};
+  var b={cash:num('bs_cash','Cash'),receivables:num('bs_receivables','Receivables'),inventory:num('bs_inventory','Inventory'),other_current_assets:num('bs_other_current_assets','Other current assets'),fixed_assets:num('bs_fixed_assets','Fixed assets'),payables:num('bs_payables','Payables'),short_term_loans:num('bs_short_term_loans','Short-term loans'),long_term_loans:num('bs_long_term_loans','Long-term loans'),capital:num('bs_capital','Capital'),retained_earnings:num('bs_retained_earnings','Retained earnings')};
+  var c={operating:num('cf_operating','Operating cash flow'),investing:num('cf_investing','Investing cash flow'),financing:num('cf_financing','Financing cash flow'),opening_cash:num('cf_opening_cash','Opening cash')};
+  Object.keys(p).forEach(function(k){if(p[k]<0) throw new Error('P&L '+k+' must be >= 0');});
+  Object.keys(b).forEach(function(k){if(b[k]<0) throw new Error('Balance sheet '+k+' must be >= 0');});
+  if(c.opening_cash<0) throw new Error('Opening cash must be >= 0');
+  var gross=p.revenue-p.cogs, op=gross+p.other_income-p.operating_expenses, pbt=op-p.interest, pat=pbt-p.tax, ti=p.revenue+p.other_income;
+  var ca=b.cash+b.receivables+b.inventory+b.other_current_assets, ta=ca+b.fixed_assets;
+  var cl=b.payables+b.short_term_loans, tl=cl+b.long_term_loans, te=b.capital+b.retained_earnings, le=tl+te;
+  var diff=ta-le, balances=Math.abs(diff)<0.01;
+  var net=c.operating+c.investing+c.financing, closing=c.opening_cash+net, cashDiff=closing-b.cash, cashMatches=Math.abs(cashDiff)<0.01;
+  var flags=[];
+  if(!balances) flags.push(diff>0?'Balance sheet does NOT balance: assets exceed liabilities + equity by '+inr(diff)+' (check your entries).':'Balance sheet does NOT balance: liabilities + equity exceed assets by '+inr(-diff)+' (check your entries).');
+  if(!cashMatches) flags.push('Cash-flow closing cash ('+inr(closing)+') does not match balance-sheet cash ('+inr(b.cash)+') — difference '+inr(cashDiff)+'.');
+  if(pat<0) flags.push('Net loss for the period: '+inr(-pat)+'.');
+  return {name:document.getElementById('business_name').value.trim(),period:document.getElementById('period').value.trim(),
+    pnl:{total_income:ti,gross_profit:gross,operating_profit:op,profit_before_tax:pbt,profit_after_tax:pat,gross_margin_pct:p.revenue?gross/p.revenue*100:null,net_margin_pct:ti?pat/ti*100:null},
+    bs:{current_assets:ca,total_assets:ta,current_liabilities:cl,total_liabilities:tl,total_equity:te,liabilities_plus_equity:le,difference:diff,balances:balances},
+    cf:{net_change_in_cash:net,closing_cash:closing,balance_sheet_cash:b.cash,cash_difference:cashDiff,cash_matches_balance_sheet:cashMatches},
+    ratios:{current_ratio:cl?ca/cl:null,debt_to_equity:te?tl/te:null},
+    flags:flags};
+}
+function calc(){
+  var out=document.getElementById('out');
+  try{var r=analyze();}catch(e){out.innerHTML='<p class="err">'+esc(e.message)+'</p>';return;}
+  window._last=r;
+  var title='Financial Reports — '+(r.name||'Your Business')+(r.period?' ('+r.period+')':'');
+  var h='<div class="card"><h2>'+esc(title)+'</h2>';
+  if(r.flags.length){h+='<p class="flag">'+r.flags.map(esc).join('<br>')+'</p>';}
+  else{h+='<p class="ok">Balance sheet balances. Cash-flow closing cash matches balance-sheet cash.</p>';}
+  var p=r.pnl;
+  h+='<h3>Profit &amp; loss</h3><table>';
+  h+='<tr><td>Total income</td><td>'+inr(p.total_income)+'</td></tr>';
+  h+='<tr><td>Gross profit</td><td>'+inr(p.gross_profit)+'</td></tr>';
+  h+='<tr><td>Operating profit</td><td>'+inr(p.operating_profit)+'</td></tr>';
+  h+='<tr><td>Profit before tax</td><td>'+inr(p.profit_before_tax)+'</td></tr>';
+  h+='<tr class="total"><td>Profit after tax</td><td>'+inr(p.profit_after_tax)+'</td></tr>';
+  h+='<tr><td>Gross margin</td><td>'+pct(p.gross_margin_pct)+'</td></tr>';
+  h+='<tr><td>Net margin</td><td>'+pct(p.net_margin_pct)+'</td></tr></table>';
+  var b=r.bs;
+  h+='<h3>Balance sheet</h3><table>';
+  h+='<tr><td>Current assets</td><td>'+inr(b.current_assets)+'</td></tr>';
+  h+='<tr class="total"><td>Total assets</td><td>'+inr(b.total_assets)+'</td></tr>';
+  h+='<tr><td>Total liabilities</td><td>'+inr(b.total_liabilities)+'</td></tr>';
+  h+='<tr><td>Total equity</td><td>'+inr(b.total_equity)+'</td></tr>';
+  h+='<tr class="total"><td>Liabilities + equity</td><td>'+inr(b.liabilities_plus_equity)+'</td></tr>';
+  h+='<tr><td>Difference (assets − liabilities − equity)</td><td>'+inr(b.difference)+' — '+(b.balances?'<span class="ok">BALANCES</span>':'<span class="flag">DOES NOT BALANCE</span>')+'</td></tr></table>';
+  var c=r.cf;
+  h+='<h3>Cash flow</h3><table>';
+  h+='<tr><td>Net change in cash</td><td>'+inr(c.net_change_in_cash)+'</td></tr>';
+  h+='<tr class="total"><td>Closing cash</td><td>'+inr(c.closing_cash)+'</td></tr>';
+  h+='<tr><td>Balance-sheet cash</td><td>'+inr(c.balance_sheet_cash)+'</td></tr>';
+  h+='<tr><td>Cash difference</td><td>'+inr(c.cash_difference)+' — '+(c.cash_matches_balance_sheet?'<span class="ok">matches</span>':'<span class="flag">MISMATCH</span>')+'</td></tr></table>';
+  h+='<h3>Key ratios</h3><table>';
+  h+='<tr><td>Current ratio</td><td>'+(r.ratios.current_ratio===null?'n/a':Math.round(r.ratios.current_ratio*100)/100)+'</td></tr>';
+  h+='<tr><td>Debt-to-equity</td><td>'+(r.ratios.debt_to_equity===null?'n/a':Math.round(r.ratios.debt_to_equity*100)/100)+'</td></tr>';
+  h+='<tr><td>Gross margin</td><td>'+pct(p.gross_margin_pct)+'</td></tr>';
+  h+='<tr><td>Net margin</td><td>'+pct(p.net_margin_pct)+'</td></tr></table>';
+  h+='<p class="note">Every figure comes only from the inputs you entered; nothing is estimated. Balance-sheet identity checked: total assets must equal total liabilities + total equity — any difference is flagged above; fix the input entries, not the report. Cash-flow closing cash is opening cash plus operating, investing and financing flows, cross-checked against the cash asset on the balance sheet.</p></div>';
+  out.innerHTML=h;
+  document.getElementById('status').textContent='Report generated from your inputs. Nothing was sent anywhere. Use Print for a print-ready copy.';
+}
+var FIELDS=['business_name','period','pnl_revenue','pnl_other_income','pnl_cogs','pnl_operating_expenses','pnl_interest','pnl_tax','bs_cash','bs_receivables','bs_inventory','bs_other_current_assets','bs_fixed_assets','bs_payables','bs_short_term_loans','bs_long_term_loans','bs_capital','bs_retained_earnings','cf_operating','cf_investing','cf_financing','cf_opening_cash'];
+function saveInputs(){
+  try{var o={};FIELDS.forEach(function(k){o[k]=document.getElementById(k).value;});localStorage.setItem('financial-reports-generator-inputs',JSON.stringify(o));document.getElementById('status').textContent='Inputs saved in this browser (localStorage).';}
+  catch(e){document.getElementById('status').textContent='Could not save in this browser: '+e.message;}
+}
+function download(name,content,type){var b=new Blob([content],{type:type});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},1000);}
+function exportJSON(){
+  var r=window._last; if(!r){document.getElementById('status').textContent='Generate first, then export.';return;}
+  download('financial-reports-generator.json',JSON.stringify(r,null,1),'application/json');
+}
+(function(){
+  try{var s=JSON.parse(localStorage.getItem('financial-reports-generator-inputs')||'null');if(s){FIELDS.forEach(function(k){if(s[k]!==undefined) document.getElementById(k).value=s[k];});}}catch(e){}
+})();
+</script>
+</body>
+</html>
