@@ -1,5 +1,7 @@
 # Financial Reports Generator
 
+Built by [VisionQuantech](https://visionquantech.com) — AI agents, apps & tools for small businesses.
+
 Trial-balance / P&L inputs in — a printable report pack out: P&L, balance sheet with the balancing check, cash-flow summary and key ratios.
 
 > No secrets, no external requests, no paid service. Stdlib-only Python server for local runs; the page itself computes everything in the browser, so it also works as a static page.
